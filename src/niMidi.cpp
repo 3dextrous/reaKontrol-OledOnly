@@ -28,29 +28,29 @@ const unsigned char CMD_GOODBYE = 0x02;
 const unsigned char CMD_SURFACE_CONFIG = 0x03;
 const unsigned char CMD_BANK_MAPPING = 0x05;
 const unsigned char CMD_USE_SYSEX_PARAM = 0x06;
-const unsigned char CMD_PLAY = ;
-const unsigned char CMD_RESTART = ;
-const unsigned char CMD_REC = ;
-const unsigned char CMD_COUNT = ;
-const unsigned char CMD_STOP = ;
-const unsigned char CMD_CLEAR = ;
-const unsigned char CMD_LOOP = ;
-const unsigned char CMD_METRO = ;
-const unsigned char CMD_TEMPO = ;
-const unsigned char CMD_SET_TEMPO = ;
-const unsigned char CMD_UNDO = ;
-const unsigned char CMD_REDO = ;
-const unsigned char CMD_QUANTIZE = ;
-const unsigned char CMD_AUTO = ;
-const unsigned char CMD_NAV_TRACKS = ;
-const unsigned char CMD_NAV_BANKS = ;
-const unsigned char CMD_NAV_CLIPS = ;
-const unsigned char CMD_NAV_SCENES = ;
-const unsigned char CMD_MOVE_TRANSPORT = ;
-const unsigned char CMD_MOVE_LOOP = ;
-const unsigned char CMD_NAV_PRESET = ;
-const unsigned char CMD_TRACK_AVAIL = ;
-const unsigned char CMD_SEL_TRACK_PARAMS_CHANGED = ;
+const unsigned char CMD_PLAY = 0x10;
+const unsigned char CMD_RESTART = 0x11;
+const unsigned char CMD_REC = 0x12;
+const unsigned char CMD_COUNT = 0x13;
+const unsigned char CMD_STOP = 0x14;
+const unsigned char CMD_CLEAR = 0x15;
+const unsigned char CMD_LOOP = 0x16;
+const unsigned char CMD_METRO = 0x17;
+const unsigned char CMD_TEMPO = 0x18;
+const unsigned char CMD_SET_TEMPO = 0x19;
+const unsigned char CMD_UNDO = 0x20;
+const unsigned char CMD_REDO = 0x21;
+const unsigned char CMD_QUANTIZE = 0x22;
+const unsigned char CMD_AUTO = 0x23;
+const unsigned char CMD_NAV_TRACKS = 0x30;
+const unsigned char CMD_NAV_BANKS = 0x31;
+const unsigned char CMD_NAV_CLIPS = 0x32;
+const unsigned char CMD_NAV_SCENES = 0x33;
+const unsigned char CMD_MOVE_TRANSPORT = 0x34;
+const unsigned char CMD_MOVE_LOOP = 0x35;
+const unsigned char CMD_NAV_PRESET = 0x36;
+const unsigned char CMD_TRACK_AVAIL = 0x40;
+const unsigned char CMD_SEL_TRACK_PARAMS_CHANGED = 0x41;
 const unsigned char CMD_TRACK_SELECTED = 0x42;
 const unsigned char CMD_TRACK_MUTED = 0x43;
 const unsigned char CMD_TRACK_SOLOED = 0x44;
@@ -59,14 +59,14 @@ const unsigned char CMD_TRACK_VOLUME_TEXT = 0x46;
 const unsigned char CMD_TRACK_PAN_TEXT = 0x47;
 const unsigned char CMD_TRACK_NAME = 0x48;
 const unsigned char CMD_TRACK_VU = 0x49;
-const unsigned char CMD_KNOB_VOLUME0 = ;
-const unsigned char CMD_KNOB_VOLUME1 = ;
-const unsigned char CMD_KNOB_VOLUME2 = ;
-const unsigned char CMD_KNOB_VOLUME3 = ;
-const unsigned char CMD_KNOB_VOLUME4 = ;
-const unsigned char CMD_KNOB_VOLUME5 = ;
-const unsigned char CMD_KNOB_VOLUME6 = ;
-const unsigned char CMD_KNOB_VOLUME7 = ;
+const unsigned char CMD_KNOB_VOLUME0 = 0x50;
+const unsigned char CMD_KNOB_VOLUME1 = 0x51;
+const unsigned char CMD_KNOB_VOLUME2 = 0x52;
+const unsigned char CMD_KNOB_VOLUME3 = 0x53;
+const unsigned char CMD_KNOB_VOLUME4 = 0x54;
+const unsigned char CMD_KNOB_VOLUME5 = 0x55;
+const unsigned char CMD_KNOB_VOLUME6 = 0x56;
+const unsigned char CMD_KNOB_VOLUME7 = 0x57;
 const unsigned char CMD_KNOB_PAN0 = 0x58;
 const unsigned char CMD_KNOB_PAN1 = 0x59;
 const unsigned char CMD_KNOB_PAN2 = 0x5a;
@@ -76,18 +76,18 @@ const unsigned char CMD_KNOB_PAN5 = 0x5d;
 const unsigned char CMD_KNOB_PAN6 = 0x5e;
 const unsigned char CMD_KNOB_PAN7 = 0x5f;
 const unsigned char CMD_PLAY_CLIP = 0x60;
-const unsigned char CMD_CHANGE_VOLUME = ;
+const unsigned char CMD_CHANGE_VOLUME = 0x64;
 const unsigned char CMD_CHANGE_PAN = 0x65;
 const unsigned char CMD_TOGGLE_MUTE = 0x66;
 const unsigned char CMD_TOGGLE_SOLO = 0x67;
-const unsigned char CMD_KNOB_PARAM0 = ;
-const unsigned char CMD_KNOB_PARAM1 = ;
-const unsigned char CMD_KNOB_PARAM2 = ;
-const unsigned char CMD_KNOB_PARAM3 = ;
-const unsigned char CMD_KNOB_PARAM4 = ;
-const unsigned char CMD_KNOB_PARAM5 = ;
-const unsigned char CMD_KNOB_PARAM6 = ;
-const unsigned char CMD_KNOB_PARAM7 = ;
+const unsigned char CMD_KNOB_PARAM0 = 0x70;
+const unsigned char CMD_KNOB_PARAM1 = 0x71;
+const unsigned char CMD_KNOB_PARAM2 = 0x72;
+const unsigned char CMD_KNOB_PARAM3 = 0x73;
+const unsigned char CMD_KNOB_PARAM4 = 0x74;
+const unsigned char CMD_KNOB_PARAM5 = 0x75;
+const unsigned char CMD_KNOB_PARAM6 = 0x76;
+const unsigned char CMD_KNOB_PARAM7 = 0x77;
 const unsigned char CMD_SELECT_PLUGIN = 0x70;
 const unsigned char CMD_PLUGIN_NAMES = 0x71;
 const unsigned char CMD_PARAM_NAME = 0x72;
@@ -395,170 +395,49 @@ class NiMidiSurface: public BaseSurface {
 				this->_isBankNavForTracks = value == 0;
 				break;
 			case CMD_PLAY:
-				// Toggles between play and pause
-				CSurf_OnPlay();
-				break;
-			case CMD_RESTART:
-				CSurf_GoStart();
-				if (GetPlayState() & ~1) {
-					// Only play if current state is not playing
-					CSurf_OnPlay();
-				}
-				break;
-			case CMD_REC:
-				CSurf_OnRecord();
-				break;
-			case CMD_COUNT:
-				this->_toggleCountIn();
-				break;
-			case CMD_STOP:
-				CSurf_OnStop();
-				break;
-			case CMD_PLAY_CLIP:
-				if (this->_protocolVersion < 4) {
-					// Toggle the mode where we use the mixer for FX parameters. See
-					// _isUsingMixerForFx.
-					this->_isBankNavForTracks = !this->_isBankNavForTracks;
-					if (this->_isBankNavForTracks) {
-						if (osara_outputMessage) {
-							osara_outputMessage("tracks");
-						}
-						this->_onTrackBankChange();
-					} else {
-						if (osara_outputMessage) {
-							osara_outputMessage("FX");
-						}
-						this->_fxBankChanged(/* shouldOutputOsaraMessage */ false);
-					}
-				}
-				break;
-			case CMD_LOOP:
-				Main_OnCommand(1068, 0); // Transport: Toggle repeat
-				break;
-			case CMD_METRO:
-				Main_OnCommand(40364, 0); // Options: Toggle metronome
-				break;
-			case CMD_TEMPO:
-				Main_OnCommand(1134, 0); // Transport: Tap tempo
-				break;
-			case CMD_UNDO:
-				Main_OnCommand(40029, 0); // Edit: Undo
-				break;
-			case CMD_REDO:
-				Main_OnCommand(40030, 0); // Edit: Redo
-				break;
-			case CMD_QUANTIZE:
-				Main_OnCommand(42033, 0); // Track: Toggle MIDI input quantize for selected tracks
-				break;
-			case CMD_NAV_TRACKS:
-				// Value is -1 or 1.
-				if (this->_isUsingMixerForFx()) {
-					this->_navigateFx(value == 1);
-					break;
-				}
-				this->_onNavigateTracks(value == 1);
-				break;
-			case CMD_NAV_BANKS:
-				// Value is -1 or 1.
-				if (this->_isBankNavForTracks) {
-					this->_onTrackBankSelect(convertSignedMidiValue(value));
-				} else {
-					this->_navigateFxBanks(value == 1);
-				}
-				break;
-			case CMD_NAV_CLIPS:
-				// Value is -1 or 1.
-				if (this->_isUsingMixerForFx()) {
-					this->_navigateFxBanks(value == 1);
-					break;
-				}
-				Main_OnCommand(value == 1 ?
-					40173 : // Markers: Go to next marker/project end
-					40172, // Markers: Go to previous marker/project start
-				0);
-				break;
-			case CMD_MOVE_TRANSPORT:
-				// Value is -1 or 1.
-				Main_OnCommand(value == 1 ?
-					40647 : // View: Move cursor right to grid division
-					40646, // View: Move cursor left to grid division
-				0);
-				break;
-			case CMD_NAV_PRESET:
-				TrackFX_NavigatePresets(this->_lastSelectedTrack, this->_selectedFx,
-					convertSignedMidiValue(value));
-				this->_fxPresetChanged();
-				break;
-			case CMD_TRACK_SELECTED:
-				// Select a track from current bank in Mixer Mode with top row buttons
-				if (MediaTrack* track = this->_getTrackFromNumInBank(value)) {
-					SetOnlyTrackSelected(track);
-				}
-				break;
-			case CMD_TRACK_MUTED:
-				if (MediaTrack* track = this->_getTrackFromNumInBank(value)) {
-					CSurf_SetSurfaceMute(track, CSurf_OnMuteChange(track, -1), nullptr);
-				}
-				break;
-			case CMD_TRACK_SOLOED:
-				if (MediaTrack* track = this->_getTrackFromNumInBank(value)) {
-					CSurf_SetSurfaceSolo(track, CSurf_OnSoloChange(track, -1), nullptr);
-				}
-				break;
-			case CMD_KNOB_VOLUME0:
-			case CMD_KNOB_VOLUME1:
-			case CMD_KNOB_VOLUME2:
-			case CMD_KNOB_VOLUME3:
-			case CMD_KNOB_VOLUME4:
-			case CMD_KNOB_VOLUME5:
-			case CMD_KNOB_VOLUME6:
-			case CMD_KNOB_VOLUME7: {
-				const int numInBank = command - CMD_KNOB_VOLUME0;
-				if (this->_isUsingMixerForFx()) {
-					this->_changeFxParamValue(numInBank, convertSignedMidiValue(value) / 127.0
-						/ 8.0);
-					break;
-				}
-				if (MediaTrack* track = this->_getTrackFromNumInBank(numInBank)) {
-					CSurf_SetSurfaceVolume(track, CSurf_OnVolumeChange(track,
-						convertSignedMidiValue(value) / 127.0, true), nullptr);
-				}
-				break;
-			}
-			case CMD_KNOB_PAN0:
-			case CMD_KNOB_PAN1:
-			case CMD_KNOB_PAN2:
-			case CMD_KNOB_PAN3:
-			case CMD_KNOB_PAN4:
-			case CMD_KNOB_PAN5:
-			case CMD_KNOB_PAN6:
-			case CMD_KNOB_PAN7:
-				if (MediaTrack* track = this->_getTrackFromNumInBank(command - CMD_KNOB_PAN0)) {
-					CSurf_SetSurfacePan(track, CSurf_OnPanChange(track,
-						convertSignedMidiValue(value) / CC_PAN_SCALE_FACTOR, true), nullptr);
-				}
-				break;
-			case CMD_CHANGE_VOLUME:
-				CSurf_SetSurfaceVolume(this->_lastSelectedTrack,
-					CSurf_OnVolumeChange(this->_lastSelectedTrack,
-						convertSignedMidiValue(value) / 127.0, true),
-					nullptr);
-				break;
-			case CMD_CHANGE_PAN:
-				CSurf_SetSurfacePan(this->_lastSelectedTrack,
-					CSurf_OnPanChange(this->_lastSelectedTrack,
-						convertSignedMidiValue(value) / CC_PAN_SCALE_FACTOR, true),
-					nullptr);
-				break;
-			case CMD_TOGGLE_MUTE:
-				CSurf_SetSurfaceMute(this->_lastSelectedTrack,
-					CSurf_OnMuteChange(this->_lastSelectedTrack, -1), nullptr);
-				break;
-			case CMD_TOGGLE_SOLO:
-				CSurf_SetSurfaceSolo(this->_lastSelectedTrack,
-					CSurf_OnSoloChange(this->_lastSelectedTrack, -1), nullptr);
-				break;
-			default:
+case CMD_RESTART:
+case CMD_REC:
+case CMD_COUNT:
+case CMD_STOP:
+case CMD_PLAY_CLIP:
+case CMD_LOOP:
+case CMD_METRO:
+case CMD_TEMPO:
+case CMD_UNDO:
+case CMD_REDO:
+case CMD_QUANTIZE:
+case CMD_NAV_TRACKS:
+case CMD_NAV_BANKS:
+case CMD_NAV_CLIPS:
+case CMD_MOVE_TRANSPORT:
+case CMD_NAV_PRESET:
+case CMD_TRACK_SELECTED:
+case CMD_TRACK_MUTED:
+case CMD_TRACK_SOLOED:
+case CMD_KNOB_VOLUME0:
+case CMD_KNOB_VOLUME1:
+case CMD_KNOB_VOLUME2:
+case CMD_KNOB_VOLUME3:
+case CMD_KNOB_VOLUME4:
+case CMD_KNOB_VOLUME5:
+case CMD_KNOB_VOLUME6:
+case CMD_KNOB_VOLUME7:
+case CMD_KNOB_PAN0:
+case CMD_KNOB_PAN1:
+case CMD_KNOB_PAN2:
+case CMD_KNOB_PAN3:
+case CMD_KNOB_PAN4:
+case CMD_KNOB_PAN5:
+case CMD_KNOB_PAN6:
+case CMD_KNOB_PAN7:
+case CMD_CHANGE_VOLUME:
+case CMD_CHANGE_PAN:
+case CMD_TOGGLE_MUTE:
+case CMD_TOGGLE_SOLO:
+    // Intentionally ignored – OLED only
+    break;
+
+default:
 				log("Unhandled MIDI message " << showbase << hex
 					<< (int)event->midi_message[0] << " "
 					<< (int)event->midi_message[1] << " "
