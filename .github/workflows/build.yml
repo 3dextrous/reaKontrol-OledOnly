@@ -60,15 +60,12 @@ jobs:
       - name: zip Mac
         if: ${{ github.event_name == 'push' && matrix.os == 'macos-latest' }}
         run: cd build; zip -9 reaKontrol_mac_$version.zip reaper_kontrol.dylib
-      - id: uploadBuild
-        name: upload build
-        if: ${{ github.event_name == 'push' }}
-        uses: softprops/action-gh-release@v2
+          - name: Upload Windows artifact
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
         with:
-          files: build/*.zip
-          # We have a hacky release we reuse for snapshots, rather than
-          # creating a tag and a release for every snapshot.
-          tag_name: snapshots
+          name: reaper_kontrol-windows
+          path: build/*.zip
       - id: getBuildUrl
         name: get build URL
         if: ${{ github.event_name == 'push' }}
