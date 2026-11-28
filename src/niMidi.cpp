@@ -326,9 +326,6 @@ class NiMidiSurface: public BaseSurface {
 				this->_sendCc(CMD_QUANTIZE, 1);
 				this->_sendCc(CMD_TEMPO, 1);
 				this->_sendCc(CMD_NAV_CLIPS, 3);
-				for (unsigned char cc = 0x00; cc <= 0x7F; ++cc) {
-    			this->_sendCc(cc, 1);
-				}
 				this->_sendSysex(CMD_SURFACE_CONFIG, 1, 0, "track_orientation");
 				this->_onTrackBankChange();
 				if (this->_protocolVersion >= 4) {
@@ -348,7 +345,11 @@ class NiMidiSurface: public BaseSurface {
 			case CMD_METRO:
 			case CMD_TEMPO:
 			case CMD_UNDO:
+				Main_OnCommand(40029, 0); // Edit: Undo
+				break;
 			case CMD_REDO:
+				Main_OnCommand(40030, 0); // Edit: Redo
+				break;
 			case CMD_QUANTIZE:
 			case CMD_NAV_TRACKS:
 			case CMD_NAV_BANKS:
