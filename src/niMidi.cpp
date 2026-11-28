@@ -6,7 +6,6 @@
  * Copyright 2018-2026 James Teh
  * License: GNU General Public License version 2.0
  */
-
 #include <algorithm>
 #include <string>
 #include <sstream>
@@ -15,14 +14,11 @@
 #include <cstring>
 #include "fxMap.h"
 #include "reaKontrol.h"
-
 using namespace std;
-
 const unsigned char MIDI_CC = 0xBF;
 const unsigned char MIDI_SYSEX_BEGIN[] = {
 	0xF0, 0x00, 0x21, 0x09, 0x00, 0x00, 0x44, 0x43, 0x01, 0x00};
 const unsigned char MIDI_SYSEX_END = 0xF7;
-
 const unsigned char CMD_HELLO = 0x01;
 const unsigned char CMD_GOODBYE = 0x02;
 const unsigned char CMD_SURFACE_CONFIG = 0x03;
@@ -96,21 +92,16 @@ const unsigned char CMD_PARAM_PAGE = 0x74;
 const unsigned char CMD_PARAM_SECTION = 0x75;
 const unsigned char CMD_PRESET_NAME = 0x76;
 const unsigned char CMD_PARAM_HIGH_RES = 0x7F;
-
 const unsigned char TRTYPE_UNSPEC = 1;
-
 const unsigned char PARAM_VIS_UNIPOLAR = 0;
 const unsigned char PARAM_VIS_BIPOLAR = 1;
 const unsigned char PARAM_VIS_SWITCH = 2;
 const unsigned char PARAM_VIS_DISCRETE = 3;
-
 const unsigned char PARAM_GROUP_VOLUME = 0;
 const unsigned char PARAM_GROUP_PAN = 1;
 const unsigned char PARAM_GROUP_PLUGIN = 2;
-
 const double CC_PAN_SCALE_FACTOR = 127 * 8;
 constexpr double TEN_NS_IN_SEC = 10e-9;
-
 // Convert a signed 7 bit MIDI value to a signed char.
 // That is, convertSignedMidiValue(127) will return -1.
 signed char convertSignedMidiValue(unsigned char value) {
@@ -119,7 +110,6 @@ signed char convertSignedMidiValue(unsigned char value) {
 	}
 	return value - 128;
 }
-
 unsigned char volToCc(double volume) {
 	// Based on:
 	// https://github.com/justinfrankel/reaper-sdk/blob/cde283eea2d82e19e473062649a95dc0e799fe37/reaper-plugins/reaper_csurf/csurf_01X.cpp#LL286
@@ -129,7 +119,6 @@ unsigned char volToCc(double volume) {
 	// Round >= 0.5 up to 1.
 	return (unsigned char)(val + 0.5);
 }
-
 unsigned char panToCc(double pan) {
 	// Based on:
 	// https://github.com/justinfrankel/reaper-sdk/blob/cde283eea2d82e19e473062649a95dc0e799fe37/reaper-plugins/reaper_csurf/csurf_01X.cpp#LL295
@@ -141,7 +130,6 @@ unsigned char panToCc(double pan) {
 	// Round >= 0.5 up to 1.
 	return (unsigned char)(val + 0.5);
 }
-
 class NiMidiSurface: public BaseSurface {
 	public:
 	NiMidiSurface(int inDev, int outDev)
@@ -149,19 +137,15 @@ class NiMidiSurface: public BaseSurface {
 		log("sending hello");
 		this->_sendCc(CMD_HELLO, 4);
 	}
-
 	virtual ~NiMidiSurface() {
 		this->_sendCc(CMD_GOODBYE, 0);
 	}
-
 	virtual const char* GetTypeString() override {
 		return "KompleteKontrolNiMidi";
 	}
-
 	virtual const char* GetDescString() override {
 		return "Komplete Kontrol S-series Mk2/A-series/M-series";
 	}
-
 	virtual void SetPlayState(bool play, bool pause, bool rec) override {
 		// Update transport button lights
 		this->_sendCc(CMD_REC, rec ? 1 : 0);
@@ -177,106 +161,84 @@ class NiMidiSurface: public BaseSurface {
 			this->_sendCc(CMD_STOP, 1);
 		}
 	}
-
 	virtual void SetRepeatState(bool rep) override {
 		// Update repeat (aka loop) button light
 		this->_sendCc(CMD_LOOP, rep ? 1 : 0);
 	}
-
 	void SetSurfaceSelected(MediaTrack* track, bool selected) final {
 		if (!selected) {
 			return;
 		}
-		const bool wasAlreadySelected = this->_lastSelectedTrack == track;
 		this->_lastSelectedTrack = track;
 		int id = CSurf_TrackToID(track, false);
-		int numInBank = id % BANK_NUM_SLOTS;
-		int oldBankStart = this->_trackBankStart;
-		this->_trackBankStart = id - numInBank;
-		if (this->_trackBankStart != oldBankStart) {
-			this->_onTrackBankChange();
-		} else if (wasAlreadySelected && !this->_isUsingMixerForFx()) {
-			// The track might have been renamed.
-			const char* name = (char*)GetSetMediaTrackInfo(track, "P_NAME", nullptr);
-			if (!name) {
-				name = "";
-			}
-			this->_sendSysex(CMD_TRACK_NAME, 0, numInBank, name);
-		}
+		// Always refresh OLED to show only the selected track
+		this->_onTrackBankChange();
 		if (!this->_isUsingMixerForFx()) {
-			this->_sendSysex(CMD_TRACK_SELECTED, 1, numInBank);
+			this->_sendSysex(CMD_TRACK_SELECTED, 1, 0);
 		}
 		const string kkInstance = getKkInstanceName(track);
 		this->_sendSysex(CMD_SEL_TRACK_PARAMS_CHANGED, 0, 0, kkInstance);
 		this->_initFx();
 		if (!this->_isUsingMixerForFx()) {
 			int trackLights = 0;
-			// 0 is the master track. We don't allow navigation to that.
 			if (id > 1) {
-				// Bit 0: previous
 				trackLights |= 1;
 			}
-			// CSurf_TrackFromID treats 0 as the master, but CSurf_NumTracks doesn't
-			// count the master, so the return value is the last track, not the count.
 			if (id < CSurf_NumTracks(false)) {
-				// Bit 1: next
 				trackLights |= 1 << 1;
 			}
 			this->_sendCc(CMD_NAV_TRACKS, trackLights);
 		}
 	}
-
 	void SetTrackListChange() final {
-		// A track has been added or removed. Send updated bank info.
 		this->_onTrackBankChange();
 	}
-
 	void SetSurfaceVolume(MediaTrack* track, double volume) final {
 		if (this->_isUsingMixerForFx()) {
 			return;
 		}
-		const int numInBank = this->_getNumInBank(track);
-		if (numInBank != -1) {
-			char volText[64];
-			mkvolstr(volText, volume);
-			this->_sendSysex(CMD_TRACK_VOLUME_TEXT, 0, numInBank, volText);
-			this->_sendCc(CMD_KNOB_VOLUME0 + numInBank, volToCc(volume));
+		if (track != this->_lastSelectedTrack) {
+			return;
 		}
+		const int numInBank = 0;
+		char volText[64];
+		mkvolstr(volText, volume);
+		this->_sendSysex(CMD_TRACK_VOLUME_TEXT, 0, numInBank, volText);
+		this->_sendCc(CMD_KNOB_VOLUME0 + numInBank, volToCc(volume));
 	}
-
 	void SetSurfacePan(MediaTrack* track, double pan) final {
 		if (this->_isUsingMixerForFx()) {
 			return;
 		}
-		const int numInBank = this->_getNumInBank(track);
-		if (numInBank != -1) {
-			char panText[64];
-			mkpanstr(panText, pan);
-			this->_sendSysex(CMD_TRACK_PAN_TEXT, 0, numInBank, panText);
-			this->_sendCc(CMD_KNOB_PAN0 + numInBank, panToCc(pan));
+		if (track != this->_lastSelectedTrack) {
+			return;
 		}
+		const int numInBank = 0;
+		char panText[64];
+		mkpanstr(panText, pan);
+		this->_sendSysex(CMD_TRACK_PAN_TEXT, 0, numInBank, panText);
+		this->_sendCc(CMD_KNOB_PAN0 + numInBank, panToCc(pan));
 	}
-
 	void SetSurfaceMute(MediaTrack *track, bool mute) final {
 		if (this->_isUsingMixerForFx()) {
 			return;
 		}
-		const int numInBank = this->_getNumInBank(track);
-		if (numInBank != -1) {
-			this->_sendSysex(CMD_TRACK_MUTED, mute ? 1 : 0, numInBank);
+		if (track != this->_lastSelectedTrack) {
+			return;
 		}
+		const int numInBank = 0;
+		this->_sendSysex(CMD_TRACK_MUTED, mute ? 1 : 0, numInBank);
 	}
-
 	void SetSurfaceSolo(MediaTrack *track, bool solo) final {
 		if (this->_isUsingMixerForFx()) {
 			return;
 		}
-		const int numInBank = this->_getNumInBank(track);
-		if (numInBank != -1) {
-			this->_sendSysex(CMD_TRACK_SOLOED, solo ? 1 : 0, numInBank);
+		if (track != this->_lastSelectedTrack) {
+			return;
 		}
+		const int numInBank = 0;
+		this->_sendSysex(CMD_TRACK_SOLOED, solo ? 1 : 0, numInBank);
 	}
-
 	int Extended(int call, void* parm1, void* parm2, void* parm3) final {
 		if (call == CSURF_EXT_SETFXPARAM) {
 			if (this->_protocolVersion < 4 && !this->_isUsingMixerForFx()) {
@@ -299,7 +261,6 @@ class NiMidiSurface: public BaseSurface {
 			const int numInBank = mp - this->_fxBankStart;
 			this->_fxParamValueChanged(param, numInBank, normVal);
 		} else if (call == CSURF_EXT_SETFXCHANGE) {
-			// FX were added, removed or reordered.
 			auto track = (MediaTrack*)parm1;
 			if (track == this->_lastSelectedTrack) {
 				this->_initFx();
@@ -309,10 +270,7 @@ class NiMidiSurface: public BaseSurface {
 				return 0;
 			}
 			double bpm = *(double*)parm1;
-			// Kontrol wants the value as an integer representing the duration of a
-			// quarter note in multiples of 10ns.
 			int kTempo = 60 / bpm / TEN_NS_IN_SEC;
-			// It has to be serialised as 5 7-bit values in little endian order.
 			unsigned char data[5];
 			for (int b = 0; b < 5; ++b) {
 				data[b] = (kTempo >> (b * 7)) & 0x7F;
@@ -321,7 +279,6 @@ class NiMidiSurface: public BaseSurface {
 		}
 		return 0;
 	}
-
 	protected:
 	void _onMidiEvent(MIDI_event_t* event) override {
 		if (event->midi_message[0] == MIDI_SYSEX_BEGIN[0]) {
@@ -332,20 +289,13 @@ class NiMidiSurface: public BaseSurface {
 			++data;
 			const unsigned char index = *data;
 			++data;
-			// infoSize is the number of bytes of additional info. We subtract the
-			// sysex prefix, plus 3 bytes for the command, value and index, plus an
-			// additional byte for the sysex suffix.
 			int infoSize = event->size - sizeof(MIDI_SYSEX_BEGIN) - 4;
 			switch (command) {
 				case CMD_SET_TEMPO: {
-					// The value is an integer serialised as 5 7-bit values in little
-					// endian order.
 					int kTempo = 0;
 					for (size_t b = 0; b < 5; ++b) {
 						kTempo += data[b] << (b * 7);
 					}
-					// The integer represents the duration of a quarter note in multiples of
-					// 10ns.
 					const double bpm = 60 / (kTempo * TEN_NS_IN_SEC);
 					CSurf_OnTempoChange(bpm);
 					break;
@@ -354,8 +304,6 @@ class NiMidiSurface: public BaseSurface {
 					this->_selectFx(index, data, infoSize);
 					break;
 				case CMD_PARAM_HIGH_RES:
-					// For protocol version 4 (S MK3), we receive this instead of
-					// CMD_KNOB_* CC messages.
 					this->_changeParamHighRes(value, index, data[0], data[1]);
 					break;
 				default:
@@ -365,7 +313,6 @@ class NiMidiSurface: public BaseSurface {
 			}
 			return;
 		}
-
 		if (event->midi_message[0] != MIDI_CC) {
 			return;
 		}
@@ -377,17 +324,10 @@ class NiMidiSurface: public BaseSurface {
 				log("received hello ack, protocol version " << this->_protocolVersion);
 				this->_sendCc(CMD_QUANTIZE, 1);
 				this->_sendCc(CMD_TEMPO, 1);
-				// Strictly speaking, we should only set bit 0 when we're not at the
-				// start of the project, and bit 1 when we're not at the end of the
-				// project/time selection/loop area. However, this would involve polling
-				// the cursor position, which isn't ideal. For now, just always enable
-				// both previous and next.
 				this->_sendCc(CMD_NAV_CLIPS, 3);
-				// Specify vertical track navigation.
 				this->_sendSysex(CMD_SURFACE_CONFIG, 1, 0, "track_orientation");
 				this->_onTrackBankChange();
 				if (this->_protocolVersion >= 4) {
-					// For S MK3, request sysex high resolution parameter adjustments.
 					this->_sendCc(CMD_USE_SYSEX_PARAM, 1);
 				}
 				break;
@@ -395,49 +335,48 @@ class NiMidiSurface: public BaseSurface {
 				this->_isBankNavForTracks = value == 0;
 				break;
 			case CMD_PLAY:
-case CMD_RESTART:
-case CMD_REC:
-case CMD_COUNT:
-case CMD_STOP:
-case CMD_PLAY_CLIP:
-case CMD_LOOP:
-case CMD_METRO:
-case CMD_TEMPO:
-case CMD_UNDO:
-case CMD_REDO:
-case CMD_QUANTIZE:
-case CMD_NAV_TRACKS:
-case CMD_NAV_BANKS:
-case CMD_NAV_CLIPS:
-case CMD_MOVE_TRANSPORT:
-case CMD_NAV_PRESET:
-case CMD_TRACK_SELECTED:
-case CMD_TRACK_MUTED:
-case CMD_TRACK_SOLOED:
-case CMD_KNOB_VOLUME0:
-case CMD_KNOB_VOLUME1:
-case CMD_KNOB_VOLUME2:
-case CMD_KNOB_VOLUME3:
-case CMD_KNOB_VOLUME4:
-case CMD_KNOB_VOLUME5:
-case CMD_KNOB_VOLUME6:
-case CMD_KNOB_VOLUME7:
-case CMD_KNOB_PAN0:
-case CMD_KNOB_PAN1:
-case CMD_KNOB_PAN2:
-case CMD_KNOB_PAN3:
-case CMD_KNOB_PAN4:
-case CMD_KNOB_PAN5:
-case CMD_KNOB_PAN6:
-case CMD_KNOB_PAN7:
-case CMD_CHANGE_VOLUME:
-case CMD_CHANGE_PAN:
-case CMD_TOGGLE_MUTE:
-case CMD_TOGGLE_SOLO:
-    // Intentionally ignored – OLED only
-    break;
-
-default:
+			case CMD_RESTART:
+			case CMD_REC:
+			case CMD_COUNT:
+			case CMD_STOP:
+			case CMD_PLAY_CLIP:
+			case CMD_LOOP:
+			case CMD_METRO:
+			case CMD_TEMPO:
+			case CMD_UNDO:
+			case CMD_REDO:
+			case CMD_QUANTIZE:
+			case CMD_NAV_TRACKS:
+			case CMD_NAV_BANKS:
+			case CMD_NAV_CLIPS:
+			case CMD_MOVE_TRANSPORT:
+			case CMD_NAV_PRESET:
+			case CMD_TRACK_SELECTED:
+			case CMD_TRACK_MUTED:
+			case CMD_TRACK_SOLOED:
+			case CMD_KNOB_VOLUME0:
+			case CMD_KNOB_VOLUME1:
+			case CMD_KNOB_VOLUME2:
+			case CMD_KNOB_VOLUME3:
+			case CMD_KNOB_VOLUME4:
+			case CMD_KNOB_VOLUME5:
+			case CMD_KNOB_VOLUME6:
+			case CMD_KNOB_VOLUME7:
+			case CMD_KNOB_PAN0:
+			case CMD_KNOB_PAN1:
+			case CMD_KNOB_PAN2:
+			case CMD_KNOB_PAN3:
+			case CMD_KNOB_PAN4:
+			case CMD_KNOB_PAN5:
+			case CMD_KNOB_PAN6:
+			case CMD_KNOB_PAN7:
+			case CMD_CHANGE_VOLUME:
+			case CMD_CHANGE_PAN:
+			case CMD_TOGGLE_MUTE:
+			case CMD_TOGGLE_SOLO:
+				// Intentionally ignored – OLED only
+				break;
+			default:
 				log("Unhandled MIDI message " << showbase << hex
 					<< (int)event->midi_message[0] << " "
 					<< (int)event->midi_message[1] << " "
@@ -445,13 +384,10 @@ default:
 				break;
 		}
 	}
-
 	private:
 	int _protocolVersion = 0;
 	int _trackBankStart = 0;
 	MediaTrack* _lastSelectedTrack = nullptr;
-	// If true, bank navigation messages are for tracks. If false, they are for
-	// plugin parameters.
 	bool _isBankNavForTracks = true;
 	int _selectedFx = 0;
 	int _fxBankStart = 0;
@@ -461,79 +397,51 @@ default:
 	int _suppressFxParam = -1;
 	DWORD _suppressFxParamStartTime = 0;
 	string _lastFxParamValueOsara;
-
 	void _onTrackBankChange() {
 		if (this->_isUsingMixerForFx()) {
 			return;
 		}
-		int numInBank = 0;
-		// bankEnd is exclusive; i.e. 1 beyond the last track in the bank.
-		int bankEnd = this->_trackBankStart + BANK_NUM_SLOTS;
-		// CSurf_TrackFromID treats 0 as the master, but CSurf_NumTracks doesn't
-		// count the master, so add 1 to the count.
-		const int numTracks = CSurf_NumTracks(false) + 1;
-		if (bankEnd > numTracks) {
-			bankEnd = numTracks;
-			// Mark additional bank tracks as not available
-			const int firstUnavailable = numTracks % BANK_NUM_SLOTS;
-			for (int i = firstUnavailable; i < BANK_NUM_SLOTS; ++i) {
+		// Always show only the currently selected track in slot 0
+		MediaTrack* track = this->_lastSelectedTrack;
+		if (!track) {
+			for (int i = 0; i < BANK_NUM_SLOTS; ++i) {
 				this->_sendSysex(CMD_TRACK_AVAIL, 0, i);
 			}
-		}
-		for (int id = this->_trackBankStart; id < bankEnd; ++id, ++numInBank) {
-			MediaTrack* track = CSurf_TrackFromID(id, false);
-			if (!track) {
-				break;
-			}
-			this->_sendSysex(CMD_TRACK_AVAIL, TRTYPE_UNSPEC, numInBank);
-			int selected = *(int*)GetSetMediaTrackInfo(track, "I_SELECTED", nullptr);
-			this->_sendSysex(CMD_TRACK_SELECTED, selected, numInBank);
-			int soloState = *(int*)GetSetMediaTrackInfo(track, "I_SOLO", nullptr);
-			this->_sendSysex(CMD_TRACK_SOLOED, (soloState==0) ? 0 : 1, numInBank);
-			bool muted = *(bool*)GetSetMediaTrackInfo(track, "B_MUTE", nullptr);
-			this->_sendSysex(CMD_TRACK_MUTED, muted ? 1 : 0, numInBank);
-			int armed = *(int*)GetSetMediaTrackInfo(track, "I_RECARM", nullptr);
-			this->_sendSysex(CMD_TRACK_ARMED, armed, numInBank);
-			double volume = *(double*)GetSetMediaTrackInfo(track, "D_VOL", nullptr);
-			char volText[64];
-			mkvolstr(volText, volume);
-			this->_sendSysex(CMD_TRACK_VOLUME_TEXT, 0, numInBank, volText);
-			double pan = *(double*)GetSetMediaTrackInfo(track, "D_PAN", nullptr);
-			char panText[64];
-			mkpanstr(panText, pan);
-			this->_sendSysex(CMD_TRACK_PAN_TEXT, 0, numInBank, panText);
-			const char* name = (char*)GetSetMediaTrackInfo(track, "P_NAME", nullptr);
-			if (!name) {
-				name = "";
-			}
-			this->_sendSysex(CMD_TRACK_NAME, 0, numInBank, name);
-			// todo: level meters
-			this->_sendCc(CMD_KNOB_VOLUME0 + numInBank, volToCc(volume));
-			this->_sendCc(CMD_KNOB_PAN0 + numInBank, panToCc(pan));
-		}
-		int bankLights = 0;
-		if (this->_trackBankStart > 0) {
-			// Bit 0: previous
-			bankLights |= 1;
-		}
-		if (bankEnd < numTracks) {
-			// Bit 1: next
-			bankLights |= 1 << 1;
-		}
-		this->_sendCc(CMD_NAV_BANKS, bankLights);
-	}
-
-	void _onTrackBankSelect(signed char value) {
-		// Manually switch the bank visible in Mixer View WITHOUT influencing track selection
-		int newBankStart = this->_trackBankStart + (value * BANK_NUM_SLOTS);
-		int numTracks = CSurf_NumTracks(false); // If we ever want to show just MCP tracks in KK Mixer View (param) must be (true)
-		if ((newBankStart < 0) || (newBankStart > numTracks)) {
 			return;
 		}
-		this->_trackBankStart = newBankStart;
-		this->_onTrackBankChange();
+		// Slot 0 = selected track
+		this->_sendSysex(CMD_TRACK_AVAIL, TRTYPE_UNSPEC, 0);
+		int selected = *(int*)GetSetMediaTrackInfo(track, "I_SELECTED", nullptr);
+		this->_sendSysex(CMD_TRACK_SELECTED, selected, 0);
+		int soloState = *(int*)GetSetMediaTrackInfo(track, "I_SOLO", nullptr);
+		this->_sendSysex(CMD_TRACK_SOLOED, (soloState == 0) ? 0 : 1, 0);
+		bool muted = *(bool*)GetSetMediaTrackInfo(track, "B_MUTE", nullptr);
+		this->_sendSysex(CMD_TRACK_MUTED, muted ? 1 : 0, 0);
+		int armed = *(int*)GetSetMediaTrackInfo(track, "I_RECARM", nullptr);
+		this->_sendSysex(CMD_TRACK_ARMED, armed, 0);
+		double volume = *(double*)GetSetMediaTrackInfo(track, "D_VOL", nullptr);
+		char volText[64];
+		mkvolstr(volText, volume);
+		this->_sendSysex(CMD_TRACK_VOLUME_TEXT, 0, 0, volText);
+		double pan = *(double*)GetSetMediaTrackInfo(track, "D_PAN", nullptr);
+		char panText[64];
+		mkpanstr(panText, pan);
+		this->_sendSysex(CMD_TRACK_PAN_TEXT, 0, 0, panText);
+		const char* name = (char*)GetSetMediaTrackInfo(track, "P_NAME", nullptr);
+		if (!name) {
+			name = "";
+		}
+		this->_sendSysex(CMD_TRACK_NAME, 0, 0, name);
+		this->_sendCc(CMD_KNOB_VOLUME0, volToCc(volume));
+		this->_sendCc(CMD_KNOB_PAN0, panToCc(pan));
+		// Clear the other 7 slots
+		for (int i = 1; i < BANK_NUM_SLOTS; ++i) {
+			this->_sendSysex(CMD_TRACK_AVAIL, 0, i);
+		}
 	}
-
+	void _onTrackBankSelect(signed char value) {
+		// No-op in single-track OLED mode
+	}
 	void _onNavigateTracks(bool next) {
 		int id = CSurf_TrackToID(this->_lastSelectedTrack, false);
 		if (next) {
@@ -541,7 +449,7 @@ default:
 		} else {
 			--id;
 			if (id == 0) {
-				return; // Don't allow navigation to the master track.
+				return;
 			}
 		}
 		MediaTrack* track = CSurf_TrackFromID(id, false);
@@ -549,13 +457,11 @@ default:
 			SetOnlyTrackSelected(track);
 		}
 	}
-
 	void _sendCc(unsigned char command, unsigned char value) {
 		if (this->_midiOut) {
 			this->_midiOut->Send(MIDI_CC, command, value, -1);
 		}
 	}
-
 	void _sendSysex(unsigned char command, unsigned char value,
 		unsigned char track, const string& info = ""
 	) {
@@ -563,10 +469,9 @@ default:
 			return;
 		}
 		int length = sizeof(MIDI_SYSEX_BEGIN)
-			+ 3 // command, value, track
+			+ 3
 			+ info.length()
 			+ sizeof(MIDI_SYSEX_END);
-		// MIDI_event_t includes 4 bytes for the message, but we need more.
 		MIDI_event_t* event = (MIDI_event_t*)new unsigned char[
 			sizeof(MIDI_event_t) - 4 + length];
 		event->frame_offset = 0;
@@ -583,20 +488,18 @@ default:
 		this->_midiOut->SendMsg(event, -1);
 		delete event;
 	}
-
 	int _getNumInBank(MediaTrack* track) {
-		const int id = CSurf_TrackToID(track, false);
-		if (this->_trackBankStart <= id && id < this->_trackBankStart + BANK_NUM_SLOTS) {
-			return id % BANK_NUM_SLOTS;
+		if (track == this->_lastSelectedTrack) {
+			return 0;
 		}
 		return -1;
 	}
-
 	MediaTrack* _getTrackFromNumInBank(unsigned char numInBank) {
-		int id = this->_trackBankStart + numInBank;
-		return CSurf_TrackFromID(id, false);
+		if (numInBank == 0) {
+			return this->_lastSelectedTrack;
+		}
+		return nullptr;
 	}
-
 	void _initFx() {
 		if (this->_protocolVersion >= 4) {
 			this->_sendPluginNames();
@@ -604,18 +507,11 @@ default:
 		this->_selectedFx = 0;
 		this->_fxChanged(/* shouldOutputOsaraMessage */ false);
 	}
-
 	void _sendPluginNames() {
 		ostringstream s;
-
-		// This is a recursive lambda. We pass the function to itself to work
-		// around the compiler error: variable 'addContainer' declared with deduced
-		// type 'auto' cannot appear in its own initializer.
 		auto addContainer = [&s, this](int parentFx, auto&& addContainer) -> void {
-			// Containers are represented using JSON.
 			s << "{\"n\":\"";
 			const string name = FxMap::getMapNameFor(this->_lastSelectedTrack, parentFx);
-			// Escape any quote characters in the name.
 			for (char n : name) {
 				if (n == '"') {
 					s << "\\";
@@ -635,14 +531,12 @@ default:
 				addContainer(childFx, addContainer);
 			}
 		};
-
 		int count = TrackFX_GetCount(this->_lastSelectedTrack);
 		for (int f = 0; f < count; ++f) {
 			if (s.tellp() > 0) {
 				s << '\0';
 			}
 			if (this->_getChildFx(f, 0) != -1) {
-				// This is a container.
 				addContainer(f, addContainer);
 			} else {
 				s << FxMap::getMapNameFor(this->_lastSelectedTrack, f);
@@ -650,7 +544,6 @@ default:
 		}
 		this->_sendSysex(CMD_PLUGIN_NAMES, 0, 0, s.str());
 	}
-
 	void _fxChanged(bool shouldOutputOsaraMessage = true) {
 		this->_fxMap = FxMap(this->_lastSelectedTrack, this->_selectedFx);
 		if (this->_protocolVersion >= 4) {
@@ -666,11 +559,7 @@ default:
 		}
 		this->_lastChangedFxParam = -1;
 	}
-
 	void _sendSelectPlugin() {
-		// The REAPER FX index might be in a container. Convert it to a sequence of
-		// 0-based positions in each nested container. We need to start with the
-		// deepest FX and walk its ancestors.
 		vector<char> subIndexes;
 		int fx = this->_selectedFx;
 		for (; ;) {
@@ -681,12 +570,9 @@ default:
 			subIndexes.push_back(this->_getChildFxPos(parentFx, fx));
 			fx = parentFx;
 		}
-		// subIndexes is ordered from deepest to shallowest. Kontrol needs shallowest
-		// to deepest, so we iterate it in reverse.
 		this->_sendSysex(CMD_SELECT_PLUGIN, 0, fx,
 			string(subIndexes.rbegin(), subIndexes.rend()));
 	}
-
 	bool _isFxParamToggle(int param) {
 		bool isToggle = false;
 		TrackFX_GetParameterStepSizes(this->_lastSelectedTrack, this->_selectedFx,
@@ -700,12 +586,10 @@ default:
 		}
 		return isToggle;
 	}
-
 	void _fxBankChanged(bool shouldOutputOsaraMessage = true) {
 		const int count = this->_fxMap.getParamCount();
 		int numPages = count / BANK_NUM_SLOTS;
 		if (count % BANK_NUM_SLOTS) {
-			// numPages is the number of full pages. There is a final, partial page.
 			++numPages;
 		}
 		const int page = this->_fxBankStart / BANK_NUM_SLOTS;
@@ -713,11 +597,9 @@ default:
 		if (isMixer) {
 			int lights = 0;
 			if (page > 0) {
-				// Bit 0: previous
 				lights |= 1;
 			}
 			if (page + 1 < numPages) {
-				// Bit 1: next
 				lights |= 1 << 1;
 			}
 			this->_sendCc(CMD_NAV_BANKS, lights);
@@ -733,7 +615,6 @@ default:
 		} else {
 			this->_sendSysex(CMD_PARAM_PAGE, numPages, page);
 		}
-		// bankEnd is exclusive; i.e. 1 beyond the last parameter in the bank.
 		const int bankEnd = min(this->_fxBankStart + BANK_NUM_SLOTS, count);
 		int numInBank = 0;
 		for (int mp = this->_fxBankStart; mp < bankEnd; ++mp, ++numInBank) {
@@ -765,8 +646,6 @@ default:
 				this->_selectedFx, rp);
 			this->_fxParamValueChanged(rp, numInBank, val);
 		}
-		// If there aren't sufficient parameters to fill the bank, clear the
-		// remaining slots.
 		for (; numInBank < BANK_NUM_SLOTS; ++numInBank) {
 			if (isMixer) {
 				this->_sendSysex(CMD_TRACK_AVAIL, 0, numInBank);
@@ -775,7 +654,6 @@ default:
 			}
 		}
 	}
-
 	void _fxParamValueChanged(int param, int numInBank, double value) {
 		const bool isMixer = this->_isUsingMixerForFx();
 		unsigned char command = isMixer ? CMD_KNOB_VOLUME0 : CMD_KNOB_PARAM0;
@@ -791,7 +669,6 @@ default:
 			this->_lastFxParamValueOsara = valText;
 		}
 	}
-
 	void _navigateFxBanks(bool next) {
 		int newBankStart = this->_fxBankStart;
 		if (next) {
@@ -806,7 +683,6 @@ default:
 		this->_fxBankStart = newBankStart;
 		this->_fxBankChanged();
 	}
-
 	void _changeFxParamValue(int numInBank, double change) {
 		const int mp = this->_fxBankStart + numInBank;
 		const int param = this->_fxMap.getReaperParam(mp);
@@ -818,17 +694,11 @@ default:
 			if (param == this->_suppressFxParam) {
 				constexpr DWORD SUPPRESS_DELAY = 200;
 				if (now - this->_suppressFxParamStartTime < SUPPRESS_DELAY) {
-					// We avoid changing the parameter for a short period so that an OSARA user
-					// can use a quick twist of the knob to report the parameter without
-					// changing it.
 					return;
 				}
-				// Allow the value to be changed now.
 			} else {
 				this->_suppressFxParam = param;
 				this->_suppressFxParamStartTime = now;
-				// When an OSARA user first turns the knob, report the parameter without
-				// changing it.
 				ostringstream s;
 				s << this->_fxMap.getParamName(mp) << " ";
 				double val = TrackFX_GetParamNormalized(this->_lastSelectedTrack,
@@ -847,11 +717,6 @@ default:
 		}
 		double val ;
 		if (param == this->_lastChangedFxParam) {
-			// Some parameters snap to defined values when you set them. This means that
-			// the next time we retrieve the value, it might be the same, in which case
-			// we would always be adjusting relative to the same value, getting nowhere.
-			// To deal with this, we cache the last parameter and value we set and adjust
-			// relative to that cached value.
 			val = this->_lastChangedFxParamValue;
 		} else {
 			val = TrackFX_GetParamNormalized(this->_lastSelectedTrack,
@@ -864,7 +729,6 @@ default:
 		this->_lastChangedFxParam = param;
 		this->_lastChangedFxParamValue = val;
 	}
-
 	void _fxPresetChanged() {
 		int presetCount = 0;
 		const int preset = TrackFX_GetPresetIndex(this->_lastSelectedTrack,
@@ -875,11 +739,9 @@ default:
 		}
 		int presetLights = 0;
 		if (preset > 0) {
-			// Bit 0: previous
 			presetLights |= 1;
 		}
 		if (preset < presetCount - 1) {
-			// Bit 1: next
 			presetLights |= 1 << 1;
 		}
 		this->_sendCc(CMD_NAV_PRESET, presetLights);
@@ -888,7 +750,6 @@ default:
 			sizeof(name));
 		this->_sendSysex(CMD_PRESET_NAME, 0, 0, name);
 	}
-
 	int _getChildFx(int parentFx, int childNum) {
 		ostringstream s;
 		s << "container_item." << childNum;
@@ -897,11 +758,9 @@ default:
 			val, sizeof(val));
 		return val[0] ? atoi(val) : -1;
 	}
-
 	void _selectFx(unsigned char topIndex, const unsigned char* subIndexes,
 		int numSubIndexes
 	) {
-		// Convert the sequence of 0-based container positions to a REAPER FX index.
 		int fx = topIndex;
 		for (int depth = 0; depth < numSubIndexes; ++depth) {
 			fx = this->_getChildFx(fx, subIndexes[depth]);
@@ -912,20 +771,17 @@ default:
 		this->_selectedFx = fx;
 		this->_fxChanged();
 	}
-
 	int _getParentFx(int childFx) {
 		char val[12] = "";
 		TrackFX_GetNamedConfigParm(this->_lastSelectedTrack, childFx,
 			"parent_container", val, sizeof(val));
 		return val[0] ? atoi(val) : -1;
 	}
-
 	void _changeParamHighRes(unsigned char group, unsigned char index,
 		const unsigned char lsb, const unsigned char msb
 	) {
 		double change = lsb + (msb << 7);
 		if (change > 8192) {
-			// Convert to signed value.
 			change -= 16384;
 		}
 		change /= 8191.0;
@@ -947,31 +803,22 @@ default:
 				break;
 		}
 	}
-
 	void _toggleCountIn() {
 		int size = 0;
 		const int index = projectconfig_var_getoffs("projmetroen", &size);
 		int& metro = *(int*)projectconfig_var_addr(nullptr, index);
 		if (metro & 16) {
-			// Count-in before recording is enabled. Disable it.
 			metro &= ~16;
 			this->_sendCc(CMD_COUNT, 0);
 		} else {
-			Main_OnCommand(41745, 0); // Options: Enable metronome
+			Main_OnCommand(41745, 0);
 			metro |= 16;
 			this->_sendCc(CMD_COUNT, 1);
 		}
 	}
-
-	// Anything earlier than S MK3 doesn't natively support non-NKS FX
-	// parameters. We fudge this by having a mode where we abuse the mixer for FX
-	// parameters. We expose each parameter as a "track", with the volume
-	// adjusting the parameter's value.
 	bool _isUsingMixerForFx() {
 		return this->_protocolVersion < 4 && !this->_isBankNavForTracks;
 	}
-
-	// Only used when using the mixer for FX (not on MK3).
 	void _navigateFx(bool next) {
 		const int topCount = TrackFX_GetCount(this->_lastSelectedTrack);
 		const bool isTopFx = this->_selectedFx < topCount;
@@ -980,14 +827,12 @@ default:
 			return;
 		}
 		if (next) {
-			// If this is a container, move to its first child.
 			const int childFx = this->_getChildFx(this->_selectedFx, 0);
 			if (childFx != -1) {
 				this->_selectedFx = childFx;
 				this->_fxChanged();
 				return;
 			}
-			// Otherwise, move to the next sibling.
 			if (isTopFx) {
 				if (this->_selectedFx + 1 < topCount) {
 					++this->_selectedFx;
@@ -995,13 +840,10 @@ default:
 				}
 				return;
 			}
-			// This FX is inside a container.
 			int ancestorFx = parentFx;
 			int fx = this->_selectedFx;
 			for (; ;) {
-				// Get the next sibling.
 				if (ancestorFx == -1) {
-					// This is a top level FX.
 					if (fx + 1 < topCount) {
 						this->_selectedFx = fx + 1;
 						this->_fxChanged();
@@ -1015,13 +857,11 @@ default:
 					this->_fxChanged();
 					return;
 				}
-				// There's no next sibling, so walk to the parent and try from there.
 				fx = ancestorFx;
 				ancestorFx = this->_getParentFx(ancestorFx);
 			}
 			return;
 		}
-		// We are navigating previous. Get the previous sibling, if any.
 		int siblingFx = -1;
 		if (isTopFx) {
 			if (this->_selectedFx == 0) {
@@ -1035,8 +875,6 @@ default:
 			}
 		}
 		if (siblingFx != -1) {
-			// Walk to the sibling's deepest, last descendant. If there isn't one,
-			// choose the sibling itself.
 			this->_selectedFx = siblingFx;
 			for (; ;) {
 				const int childCount = this->_getFxChildCount(this->_selectedFx);
@@ -1052,23 +890,18 @@ default:
 			this->_fxChanged();
 			return;
 		}
-		// There is no previous sibling. Walk to the parent.
 		this->_selectedFx = parentFx;
 		this->_fxChanged();
 	}
-
 	int _getChildFxPos(int parentFx, int childFx) {
 		const int child0 = this->_getChildFx(parentFx, 0);
 		if (child0 == childFx) {
 			return 0;
 		}
 		const int child1 = this->_getChildFx(parentFx, 1);
-		// The delta between child0 and child1 is the multiplier for children in
-		// this container.
 		const int multiplier = child1 - child0;
 		return (childFx - child0) / multiplier;
 	}
-
 	int _getFxChildCount(int parentFx) {
 		char val[12] = "";
 		TrackFX_GetNamedConfigParm(this->_lastSelectedTrack, parentFx,
@@ -1076,7 +909,6 @@ default:
 		return val[0] ? atoi(val) : 0;
 	}
 };
-
 IReaperControlSurface* createNiMidiSurface(int inDev, int outDev) {
 	return new NiMidiSurface(inDev, outDev);
 }
