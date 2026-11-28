@@ -326,8 +326,9 @@ class NiMidiSurface: public BaseSurface {
 				this->_sendCc(CMD_QUANTIZE, 1);
 				this->_sendCc(CMD_TEMPO, 1);
 				this->_sendCc(CMD_NAV_CLIPS, 3);
-				this->_sendCc(0x24, 1);   // Browse / Instance button
-				this->_sendCc(0x25, 1);   // Plugin button
+				for (unsigned char cc = 0x20; cc <= 0x30; ++cc) {
+    			this->_sendCc(cc, 1);
+				}
 				this->_sendSysex(CMD_SURFACE_CONFIG, 1, 0, "track_orientation");
 				this->_onTrackBankChange();
 				if (this->_protocolVersion >= 4) {
