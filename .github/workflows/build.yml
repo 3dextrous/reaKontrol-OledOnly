@@ -68,11 +68,7 @@ jobs:
           name: reaper_kontrol-windows
           path: build/*.zip
           
-      - id: getBuildUrl
-        name: get build URL
-        if: ${{ github.event_name == 'push' }}
-        run: |
-          echo ${{ env.os }}Url=${{ fromJSON(steps.uploadBuild.outputs.assets)[0].browser_download_url }} >> "$GITHUB_OUTPUT"
+    
       # We upload pull request builds as normal artifacts.
       - name: upload PR build
         if: ${{ github.event_name == 'pull_request' }}
@@ -89,28 +85,4 @@ jobs:
       # outputs won't be set if the value is empty.
       winInstallerUrl: ${{ steps.getBuildUrl.outputs.windowsUrl }}
       macInstallerUrl: ${{ steps.getBuildUrl.outputs.macUrl }}
-  publish:
-    # This job updates the website with the new readme and snapshots.
-    if: ${{ github.event_name == 'push' }}
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    steps:
-      - name: setup
-        run: pip install markdown
-      - uses: actions/checkout@v4
-      - name: build
-        env:
-          version: ${{ needs.build.outputs.version }}
-          winUrl: ${{ needs.build.outputs.winInstallerUrl }}
-          macUrl: ${{ needs.build.outputs.macInstallerUrl }}
-        run: python ci/buildSite
-      - name: upload
-        uses: actions/upload-pages-artifact@v3
-        with:
-          # ci/buildSite built the site in _site/.
-          path: _site/
-      - name: deploy
-        uses: actions/deploy-pages@v4
+ 
