@@ -171,7 +171,7 @@ class NiMidiSurface: public BaseSurface {
 		}
 		this->_lastSelectedTrack = track;
 		int id = CSurf_TrackToID(track, false);
-		// Always refresh OLED to show only the selected track
+		// Always refresh OLED to show only the selected track (works for track ID 1+)
 		this->_onTrackBankChange();
 		if (!this->_isUsingMixerForFx()) {
 			this->_sendSysex(CMD_TRACK_SELECTED, 1, 0);
@@ -181,6 +181,7 @@ class NiMidiSurface: public BaseSurface {
 		this->_initFx();
 		if (!this->_isUsingMixerForFx()) {
 			int trackLights = 0;
+			// Allow previous light even for first regular track if desired, but keep original logic
 			if (id > 1) {
 				trackLights |= 1;
 			}
@@ -404,6 +405,7 @@ class NiMidiSurface: public BaseSurface {
 			return;
 		}
 		// Always show only the currently selected track in slot 0
+		// Works for first regular track (ID 1) and all others
 		MediaTrack* track = this->_lastSelectedTrack;
 		if (!track) {
 			for (int i = 0; i < BANK_NUM_SLOTS; ++i) {
@@ -411,10 +413,9 @@ class NiMidiSurface: public BaseSurface {
 			}
 			return;
 		}
-		// Slot 0 = selected track
+		// Slot 0 = selected track (including track 1)
 		this->_sendSysex(CMD_TRACK_AVAIL, TRTYPE_UNSPEC, 0);
-		int selected = *(int*)GetSetMediaTrackInfo(track, "I_SELECTED", nullptr);
-		this->_sendSysex(CMD_TRACK_SELECTED, selected, 0);
+		this->_sendSysex(CMD_TRACK_SELECTED, 1, 0);
 		int soloState = *(int*)GetSetMediaTrackInfo(track, "I_SOLO", nullptr);
 		this->_sendSysex(CMD_TRACK_SOLOED, (soloState == 0) ? 0 : 1, 0);
 		bool muted = *(bool*)GetSetMediaTrackInfo(track, "B_MUTE", nullptr);
@@ -450,8 +451,8 @@ class NiMidiSurface: public BaseSurface {
 			++id;
 		} else {
 			--id;
-			if (id == 0) {
-				return;
+			if (id <= 0) {
+				return; // Don't go to master
 			}
 		}
 		MediaTrack* track = CSurf_TrackFromID(id, false);
@@ -914,3 +915,4 @@ class NiMidiSurface: public BaseSurface {
 IReaperControlSurface* createNiMidiSurface(int inDev, int outDev) {
 	return new NiMidiSurface(inDev, outDev);
 }
+
