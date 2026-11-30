@@ -345,11 +345,7 @@ class NiMidiSurface: public BaseSurface {
 			case CMD_METRO:
 			case CMD_TEMPO:
 			case CMD_UNDO:
-				Main_OnCommand(40029, 0); // Edit: Undo
-				break;
 			case CMD_REDO:
-				Main_OnCommand(40030, 0); // Edit: Redo
-				break;
 			case CMD_QUANTIZE:
 			case CMD_NAV_TRACKS:
 			case CMD_NAV_BANKS:
